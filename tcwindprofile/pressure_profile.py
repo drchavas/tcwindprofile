@@ -8,8 +8,6 @@
 # is rescaled by a constant in the end to match Pmin
 
 import numpy as np
-from scipy.interpolate import interp1d
-import matplotlib.pyplot as plt
 
 def pressure_profile_calcfromwindprofile(
     rr_km: np.ndarray,
@@ -21,7 +19,7 @@ def pressure_profile_calcfromwindprofile(
     rho_kgm3: float = 1.15,  # [kg/m³], default constant density
     plot=False,
     verbose: bool = False
-) -> tuple[float, np.ndarray]:
+) -> np.ndarray:
     """
     Estimate minimum pressure using gradient wind balance (GWB).
     
@@ -65,7 +63,7 @@ def pressure_profile_calcfromwindprofile(
     rr_hr = np.arange(0, Renv_m + 10, 10)  # [m]
 
     # Interpolate V to high-res grid
-    vv_hr = interp1d(rr_m, vv_ms, bounds_error=False, fill_value=np.nan)(rr_hr)
+    vv_hr = np.interp(rr_hr, rr_m, vv_ms, left=np.nan, right=np.nan)
 
     # Compute dP/dr via gradient wind balance
     term1 = fcor * vv_hr
@@ -83,9 +81,10 @@ def pressure_profile_calcfromwindprofile(
     if len(dP_hr) >= 3:
         dP_hr[0] = dP_hr[1] + (dP_hr[1] - dP_hr[2])
 
-    # Interpolate back to original radius vector
-    dP_interp = interp1d(rr_hr, dP_hr, bounds_error=False, fill_value=np.nan)
-    dP_mb = dP_interp(rr_m) / 100  # convert Pa → mb (a.k.a. hPa)
+    # Interpolate back to original radius vector. The input radius vector can
+    # extend slightly past Renv (its last point may sit up to one grid step
+    # beyond R0); there the pressure deficit is zero, i.e. pressure = Penv.
+    dP_mb = np.interp(rr_m, rr_hr, dP_hr, left=np.nan, right=0.0) / 100  # convert Pa → mb (a.k.a. hPa)
 
     # Rescale pressure deficit by constant to match input dP
     dP_center_mb = Penv_mb - Pmin_mb  #dP defined POSITIVE
@@ -99,6 +98,7 @@ def pressure_profile_calcfromwindprofile(
 
 
     if plot:
+        import matplotlib.pyplot as plt  # only needed for plotting
         #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
         #%% Make plot
         #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

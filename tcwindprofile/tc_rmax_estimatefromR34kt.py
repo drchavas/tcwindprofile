@@ -5,22 +5,38 @@
 ### https://doi.org/10.1175/WAF-D-21-0103.1
 
 ### 3 simple steps: Eq 3+4+7 from the paper
-### Plus optional final bias adjustment: Eq. 8 (applied only for Rmax>60 km; this adjustment is only significant for larger Rmax > 60 km  -- see Fig 8 of paper)
+### Plus final bias adjustment: Eq. 8, which matters only for larger Rmax (see Fig 8 of paper). Since v2.2.0 it is
+### applied by default and blended in linearly between 40 and 80 km (none below 40 km, full from 80 km), so that
+### Rmax stays continuous and increasing; apply_bias_adj=False gives the unadjusted Eq. 3+4+7 value (= v2.1.3).
 
 ### Cite this code: Daniel Robert Chavas (2022). Code file for Rmax prediction model and relevant data used in the analyses (Chavas and Knaff 2022, Weather and Forecasting). (Version 1.1). Purdue University Research Repository. doi:10.4231/WMMS-XY76
 
+import warnings
+
 import numpy as np
+
+from tcwindprofile.exceptions import TCWindProfileWarning
+
+# Eq. 8 of CK22 is blended in linearly over this range of unadjusted Rmax [km]
+BIAS_ADJ_BLEND_KM = (40.0, 80.0)
+# The adjusted Rmax is capped at this fraction of R34ktmean (the profile needs Rmax well inside R34kt)
+RMAX_MAX_FRACTION_OF_R34 = 0.9
 
 def predict_Rmax_from_R34kt(
     VmaxNHC_ms: float,
     R34ktmean_km: float,
     lat: float,
-    verbose: bool = False
+    verbose: bool = False,
+    apply_bias_adj: bool = True
 ) -> float:
     """
     # Predict Rmax (km) from NHC point‐max wind speed (m/s),
     # R34kt mean radius (km), and latitude (deg), using CK22.
     # verbose: if True, print a status message (default False: silent, so the function can be called in a loop)
+    # apply_bias_adj: if True (default), apply the CK22 Eq. 8 bias adjustment, blended in linearly from
+    #     no adjustment at 40 km to the full adjustment at 80 km (unadjusted Rmax). False returns the
+    #     unadjusted value, as in v2.1.3 and earlier. The result is capped at 0.9*R34ktmean, with a
+    #     TCWindProfileWarning, which only happens for storms near 34 kt with very large R34kt.
     # """
     
     R34ktmean_m = R34ktmean_km * 1000
@@ -57,22 +73,29 @@ def predict_Rmax_from_R34kt(
     )
     
     Rmax_predict_km = Rmax_predict / 1000
-    km_nautmi = 1.852
-    Rmax_predict_nautmi = Rmax_predict_km / km_nautmi
     # print("VmaxNHC_ms =", VmaxNHC_ms,'m/s')
     # print("R34ktmean_km =", R34ktmean_m/1000,'km =', R34ktmean_m/1000 / km_nautmi,'naut mi')
     # print('Rmax_predict_km=', Rmax_predict_km,'km =', Rmax_predict_nautmi,'naut mi')
     
-    ## Apply optional final bias correction (Eq.)
-    ## Do only if Rmax > 60 km; below that the uncertainties are same order as the value itself
-    ## Also, for very small values (<9 km) it could give a negative Rmax which makes no sense
-    if Rmax_predict_km > 60:
-      Rmax_predict_km_biasadjgt60km = (1/0.76)*(Rmax_predict_km-9.02)
-      Rmax_predict_nautmi_biasadjgt60km = Rmax_predict_km_biasadjgt60km / km_nautmi
-      # print('Rmax_predict_km_biasadjgt60km=', Rmax_predict_km_biasadjgt60km,' km =', Rmax_predict_nautmi_biasadjgt60km,' naut mi')
-      # print('Rmax estimation from R34kt: final bias adjustment applied for Rmax>60km, based on CK22')
-    # else:
-      # print('Rmax estimation from R34kt: no final bias adjustment (only done for Rmax>60km)')
+    ## Final bias adjustment (Eq. 8 of CK22): Rmax_adj = (Rmax - 9.02)/0.76.
+    ## It matters only for larger Rmax; for small Rmax the uncertainty is the same order as the value
+    ## itself (and below 9 km Eq. 8 would even be negative). Switching it on at a threshold makes Rmax
+    ## jump (60 -> 67 km at 60 km), so it is blended in: weight 0 at 40 km rising linearly to 1 at 80 km.
+    ## Rmax_adj > Rmax for any Rmax > 37.6 km, so the result is continuous and still increases with Rmax.
+    if apply_bias_adj:
+        lo, hi = BIAS_ADJ_BLEND_KM
+        weight = np.clip((Rmax_predict_km - lo) / (hi - lo), 0.0, 1.0)
+        Rmax_predict_km_biasadj = (1/0.76)*(Rmax_predict_km-9.02)
+        Rmax_predict_km = Rmax_predict_km + weight * (Rmax_predict_km_biasadj - Rmax_predict_km)
+
+    ## Safeguard: the unadjusted value is always < R34kt (Mmax/M34kt < 0.699 when Vmax > 34 kt), but the
+    ## adjustment can push it past R34kt for storms near 34 kt with a very large R34kt. The wind profile
+    ## needs Rmax well inside R34kt, so cap it.
+    Rmax_cap_km = RMAX_MAX_FRACTION_OF_R34 * R34ktmean_km
+    if Rmax_predict_km > Rmax_cap_km:
+        warnings.warn(f"predicted Rmax {Rmax_predict_km:.1f} km capped at {RMAX_MAX_FRACTION_OF_R34}*R34ktmean = "
+                      f"{Rmax_cap_km:.1f} km", TCWindProfileWarning, stacklevel=2)
+        Rmax_predict_km = Rmax_cap_km
 
     if verbose:
         print("Returning estimated radius of maximum wind [km]")

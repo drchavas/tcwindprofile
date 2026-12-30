@@ -1,6 +1,5 @@
 # tcwindprofile/plot_windprofile.py
 
-import matplotlib.pyplot as plt
 
 def plot_wind_and_pressure(
     # wind profile inputs
@@ -48,6 +47,8 @@ def plot_wind_and_pressure(
     fig, (ax1, ax2)
         The Figure and Axes objects.
     """
+    import matplotlib.pyplot as plt  # imported here so the model itself does not need matplotlib
+
 
     # Figure size: 15 cm wide, 30 cm tall
     # fig, (ax1, ax2) = plt.subplots(

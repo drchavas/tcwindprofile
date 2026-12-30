@@ -15,11 +15,14 @@ def run_full_wind_model(
     Penv_mb: float,
     plot: bool = False,
     Rmax_km: Optional[float] = None,
-    verbose: bool = False
+    verbose: bool = False,
+    apply_bias_adj: bool = True
 ):
     """
     verbose: if True, print a status message at each step (default False: silent,
              so the model can be run in a loop over many track points without flooding the output)
+    apply_bias_adj: only used when Rmax_km is not given. If True (default), the estimated Rmax includes
+             the CK22 Eq. 8 bias adjustment, blended in between 40 and 80 km; False reproduces v2.1.3.
 
     Full modeling pipeline:
     - If no Rmax input: estimate Rmax from R34kt -- ref Chavas and Knaff 2022 WAF
@@ -41,8 +44,9 @@ def run_full_wind_model(
     
     V34kt_ms = 17.49
     
-    if Vmaxmean_ms < V34kt_ms:
-        raise ValueError("Vmaxmean_ms cannot be < 34 kt")
+    if not Vmaxmean_ms > V34kt_ms:
+        raise ValueError(f"azimuthal-mean Vmax = VmaxNHC - 0.55*Vtrans = {Vmaxmean_ms/ms_per_kt:.1f} kt must exceed 34 kt "
+                         "(the profile is anchored to 34 kt at R34kt)")
     ###########################
     # 1) Estimate Rmax (CK22) unless provided by user
     if Rmax_km is None:
@@ -51,7 +55,8 @@ def run_full_wind_model(
             VmaxNHC_ms=VmaxNHC_ms,
             R34ktmean_km=R34ktmean_km,
             lat=lat,
-            verbose=verbose
+            verbose=verbose,
+            apply_bias_adj=apply_bias_adj
         )
 
     ###########################

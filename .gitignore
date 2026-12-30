@@ -1,0 +1,9 @@
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.DS_Store
+Icon?
+.ipynb_checkpoints/
+*conflicted copy*
