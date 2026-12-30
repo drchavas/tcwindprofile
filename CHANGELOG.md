@@ -4,6 +4,16 @@ All notable changes to tcwindprofile will be documented in this file.
 Entries before 2.1.3 were reconstructed from the git history and PyPI upload
 dates on 2026-11-28.
 
+## [Unreleased]
+
+### Changed (repository)
+
+- `tests.yml` tests Python 3.10 and 3.13. GitHub's ubuntu-latest (Ubuntu
+  26.04) no longer provides 3.9, so the 3.9 job failed for the 2.2.0 push
+  (the package itself passed on 3.13, and in a clean install from PyPI).
+  It also uses actions/checkout@v7 and setup-python@v7 (Node 24), as
+  tcviewer does, which ends the Node 20 deprecation warnings.
+
 ## [2.2.0] - 2026-12-30
 
 Version 2.2.0: the default estimated Rmax changes for storms whose
